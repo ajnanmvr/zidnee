@@ -28,6 +28,7 @@ import {
 	unmarkDemoCompletedController,
 	postponeLeadFollowUpController,
 	redemoLeadController,
+	recoverLeadController,
 	requestAdmissionController,
 	requestLeadDemoController,
 	revokeFormLinkController,
@@ -458,6 +459,12 @@ router.patch(
 	"/:leadId/form/revoke",
 	requirePermissionKey("LEAD_FORM_MANAGE" satisfies PermissionKey),
 	asyncHandler(revokeFormLinkController),
+);
+
+router.patch(
+	"/:leadId/recover",
+	requirePermissionKey("LEAD_DELETE" satisfies PermissionKey),
+	asyncHandler(recoverLeadController),
 );
 
 router.delete(

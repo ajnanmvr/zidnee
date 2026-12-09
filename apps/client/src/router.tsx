@@ -309,7 +309,7 @@ export const router = createBrowserRouter([
 						element: withPermissions(["VIEW_REPORTS"], <CounsellorReportPage />),
 					},
 					{
-						path: "leads/overview",
+						path: "leads/overview/:metric?",
 						element: withPermissions(["LEAD_READ_MY", "LEAD_READ_ALL"], <LeadOverviewPage />),
 					},
 					{

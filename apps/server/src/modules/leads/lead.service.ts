@@ -18,6 +18,7 @@ import {
 import { UserModel } from "../users/user.model.js";
 import { ZidService } from "../zid/zid.service.js";
 import { ActivityService } from "./activity.service.js";
+import { LeadActivityModel } from "./activity.model.js";
 import type { LeadDocumentExt } from "./lead.model.js";
 import { type LeadDocument, LeadModel } from "./lead.model.js";
 import { generateLeadSerialNumber } from "./lead-sequence.model.js";
@@ -570,11 +571,15 @@ export const LeadService = {
 		sortOrder?: "asc" | "desc";
 		search?: string;
 		assignedToFilter?: string;
+		deletedBy?: string;
+		deletedFrom?: string;
+		deletedTo?: string;
 	}): Promise<{
 		leads: Lead[];
 		total: number;
 		page: number;
 		pageSize: number;
+		deletionActors?: { id: string; name: string }[];
 	}> => {
 		const limit = filters.limit ?? 25;
 		const offset = filters.offset ?? 0;
@@ -614,9 +619,64 @@ export const LeadService = {
 		if (filters.status) {
 			filtered = filtered.filter((lead) => lead.status === filters.status);
 		} else {
-			// When no explicit status filter is applied (the "All" tab),
-			// exclude closed/deleted leads — those are surfaced via separate views.
-			filtered = filtered.filter((lead) => lead.status !== "CLOSED");
+			// The default list shows active leads; closed and converted leads have separate views.
+			filtered = filtered.filter((lead) => lead.status !== "CLOSED" && lead.status !== "CONVERTED");
+		}
+
+		filtered = filtered.filter((lead) => !lead.studentId);
+
+		if (filters.status === "CLOSED") {
+			const deletions = filtered.length ? await LeadActivityModel.aggregate<{
+				_id: Types.ObjectId;
+				performedBy: Types.ObjectId;
+				createdAt: Date;
+				reason?: string;
+			}>([
+				{ $match: { leadId: { $in: filtered.map((lead) => lead._id) }, type: "DELETED" } },
+				{ $sort: { createdAt: -1, _id: -1 } },
+				{ $group: {
+					_id: "$leadId",
+					performedBy: { $first: "$performedBy" },
+					createdAt: { $first: "$createdAt" },
+					reason: { $first: { $ifNull: ["$note", "$newValue.reason"] } },
+				} },
+			]) : [];
+			const deletionByLead = new Map(deletions.map((deletion) => [String(deletion._id), deletion]));
+			const actorIds = [...new Set(deletions.map((deletion) => String(deletion.performedBy)))];
+			const actors = await UserModel.find({ _id: { $in: actorIds } }).select("name username").lean();
+			const actorNames = new Map(actors.map((actor) => [String(actor._id), actor.name || actor.username || "Unknown user"]));
+			const deletionActors = actorIds.map((id) => ({ id, name: actorNames.get(id) ?? "Unknown user" }))
+				.sort((a, b) => a.name.localeCompare(b.name));
+			const from = Date.parse(filters.deletedFrom ?? "");
+			const to = Date.parse(filters.deletedTo ?? "");
+			const search = filters.search?.toLowerCase();
+			const rows = filtered.flatMap((lead) => {
+				const deletion = deletionByLead.get(String(lead._id));
+				const actorId = toObjectIdString(deletion?.performedBy);
+				const deletedAt = deletion?.createdAt;
+				const deletedTime = deletedAt?.getTime();
+				if (filters.deletedBy && actorId !== filters.deletedBy) return [];
+				if (Number.isFinite(from) && (deletedTime === undefined || deletedTime < from)) return [];
+				if (Number.isFinite(to) && (deletedTime === undefined || deletedTime > to)) return [];
+				if (search && ![lead.name, lead.phone, lead.email, lead.slNo].some((value) => String(value ?? "").toLowerCase().includes(search))) return [];
+				return [{ lead, deletedAt, deletedBy: actorId ? actorNames.get(actorId) ?? "Unknown user" : undefined, closeReason: deletion?.reason ?? undefined }];
+			});
+			rows.sort((a, b) => {
+				const byDate = (b.deletedAt?.getTime() ?? 0) - (a.deletedAt?.getTime() ?? 0);
+				if (filters.sortBy === "name") return (a.lead.name ?? "").localeCompare(b.lead.name ?? "") || byDate;
+				if (filters.sortBy === "deletedBy") return (a.deletedBy ?? "").localeCompare(b.deletedBy ?? "") || byDate;
+				return byDate;
+			});
+			return {
+				leads: rows.slice(offset, offset + limit).map(({ lead, ...deletion }) => ({
+					...mapLead(lead),
+					...deletion,
+				})),
+				total: rows.length,
+				page,
+				pageSize: limit,
+				deletionActors,
+			};
 		}
 
 		if (filters.search) {
@@ -629,38 +689,9 @@ export const LeadService = {
 			);
 		}
 
-		const total = filtered.filter((lead) => {
-			return !(lead as any).studentId;
-		}).length;
-
-		const paginatedLeads = filtered
-			.filter((lead) => !(lead as any).studentId)
-			.slice(offset, offset + limit)
-			.map(mapLead);
-
-		// Attach close reason from latest DELETED activity for closed leads
-		const paginatedWithReasons = await Promise.all(
-			paginatedLeads.map(async (lead) => {
-				if (lead.status !== "CLOSED") return lead;
-				try {
-					const activities = await ActivityService.getLeadActivities(lead.id);
-					const deleted = activities.find((a) => a.type === "DELETED");
-					if (deleted) {
-						lead.closeReason =
-							deleted.note ?? (deleted.newValue as any)?.reason ?? undefined;
-						lead.deletedBy = (deleted as any)?.performedByName ?? undefined;
-						lead.deletedAt = (deleted as any)?.createdAt ?? undefined;
-					}
-				} catch (err) {
-					// ignore activity lookup errors and return lead without reason
-				}
-				return lead;
-			}),
-		);
-
 		return {
-			leads: paginatedWithReasons,
-			total,
+			leads: filtered.slice(offset, offset + limit).map(mapLead),
+			total: filtered.length,
 			page,
 			pageSize: limit,
 		};
@@ -670,29 +701,46 @@ export const LeadService = {
 		userId: string;
 		scope: "all" | "mine";
 		assignedToFilter?: string;
-	}): Promise<LeadReportRow[]> => {
-		const leads = await LeadModel.find()
-			.select({ status: 1, assignedTo: 1, studentId: 1, createdAt: 1 })
-			.lean<LeadDocument[]>();
-
+	}) => {
 		const ownerFilter =
 			filters.scope === "mine" ? filters.userId : filters.assignedToFilter;
+		const leads = await LeadModel.find(ownerFilter ? {
+			$or: [
+				{ assignedTo: { $in: [ownerFilter, filters.userId].filter((id) => Types.ObjectId.isValid(id)) } },
+				{ createdBy: filters.userId },
+			],
+		} : {})
+			.select({ name: 1, status: 1, assignedTo: 1, studentId: 1, createdAt: 1, createdBy: 1, "demos.completedAt": 1 })
+			.lean<LeadDocument[]>();
 
-		return leads
-			.filter(
-				(lead) =>
-					!ownerFilter || toObjectIdString(lead.assignedTo) === ownerFilter,
-			)
-			.map((lead) => ({
-				id: lead._id.toString(),
-				// A lead linked to a student is converted even if its stored
-				// status was never updated.
-				status: (lead as { studentId?: unknown }).studentId
-					? "CONVERTED"
-					: (lead.status ?? "FOLLOW_UP"),
-				assignedTo: toObjectIdString(lead.assignedTo) ?? null,
-				createdAt: lead.createdAt ? new Date(lead.createdAt).toISOString() : null,
-			}));
+		const assignedToMe = leads.filter((lead) => toObjectIdString(lead.assignedTo) === filters.userId);
+		const latestAssignments = assignedToMe.length ? await LeadActivityModel.aggregate<{
+			_id: Types.ObjectId;
+			performedBy: Types.ObjectId;
+		}>([
+			{ $match: { leadId: { $in: assignedToMe.map((lead) => lead._id) }, "newValue.assignedTo": filters.userId } },
+			{ $sort: { createdAt: -1, _id: -1 } },
+			{ $group: { _id: "$leadId", performedBy: { $first: "$performedBy" } } },
+		]) : [];
+		const assignedBy = new Map(latestAssignments.map((activity) => [String(activity._id), String(activity.performedBy)]));
+		const toRow = (lead: LeadDocument): LeadReportRow => ({
+			id: lead._id.toString(),
+			name: lead.name ?? undefined,
+			status: lead.studentId ? "CONVERTED" : (lead.status ?? "FOLLOW_UP"),
+			droppedAfterDemo: !lead.studentId && lead.status === "CLOSED" && Boolean(lead.demos?.some((demo) => demo.completedAt)),
+			assignedTo: toObjectIdString(lead.assignedTo) ?? null,
+			createdAt: lead.createdAt ? new Date(lead.createdAt).toISOString() : null,
+		});
+		return {
+			leads: leads.filter((lead) => !ownerFilter || toObjectIdString(lead.assignedTo) === ownerFilter).map(toRow),
+			personal: {
+				createdByMe: leads.filter((lead) => toObjectIdString(lead.createdBy) === filters.userId).map(toRow),
+				assignedByOthers: assignedToMe.filter((lead) => {
+					const actor = assignedBy.get(String(lead._id)) ?? toObjectIdString(lead.createdBy);
+					return actor !== undefined && actor !== filters.userId;
+				}).map(toRow),
+			},
+		};
 	},
 
 	listDemoReport: async (filters: {
@@ -1458,6 +1506,32 @@ export const LeadService = {
 			isValid: true,
 			prefill,
 		};
+	},
+
+	recover: async (leadId: string, userId: string, canReadAll: boolean): Promise<boolean> => {
+		const result = await LeadModel.updateOne(
+			{
+				_id: leadId,
+				status: "CLOSED",
+				studentId: null,
+				...(!canReadAll && { assignedTo: userId }),
+			},
+			{
+				$set: { status: "FOLLOW_UP", nextFollowUpAt: new Date() },
+				$unset: { customNextFollowUpAt: 1 },
+			},
+		);
+		if (!result.modifiedCount) return false;
+
+		await ActivityService.logActivity(
+			leadId,
+			"STATUS_CHANGED",
+			userId,
+			"Recovered deleted lead",
+			{ status: "CLOSED" },
+			{ status: "FOLLOW_UP" },
+		);
+		return true;
 	},
 
 	delete: async (

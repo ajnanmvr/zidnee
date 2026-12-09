@@ -226,10 +226,9 @@ export const createMentorController = async (
 		manual: result.data.zid,
 	});
 
-	const username = result.data.username || mentorId;
-	const email = `${username}@${AUTH_CONSTANTS.emailDomain}`;
-	// For quick mentor creation, use a predictable initial password: mentorId repeated twice
-	const password = `${mentorId}${mentorId}`;
+	const username = result.data.username || randomUUID();
+	const email = `${randomUUID()}@${AUTH_CONSTANTS.emailDomain}`;
+	const password = randomUUID();
 
 	const hashedPassword = await hashPassword(password);
 	const zids: Record<string, string> = { mentor: mentorId };

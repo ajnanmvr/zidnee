@@ -182,6 +182,7 @@ export const CompletedDemosPage = () => {
 							<table className="min-w-full border-collapse text-sm">
 								<thead>
 									<tr className="border-b border-gray-100 bg-gray-50/80">
+										<th scope="col" className="whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-500">SL No.</th>
 										<th className="py-2.5 pl-5 pr-4 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Lead</th>
 										<th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Level</th>
 										<th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Sales</th>
@@ -192,7 +193,7 @@ export const CompletedDemosPage = () => {
 									</tr>
 								</thead>
 								<tbody>
-									{rows.map((lead: any) => {
+									{rows.map((lead, index) => {
 										const latestDemo = lead.demos?.[(lead.demos?.length ?? 0) - 1];
 										const mentorName = latestDemo?.mentorId
 											? (userNameById.get(latestDemo.mentorId) ?? "—")
@@ -205,6 +206,7 @@ export const CompletedDemosPage = () => {
 
 										return (
 											<tr key={lead.id} className="border-b border-gray-100 transition-colors hover:bg-slate-50">
+												<td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-gray-600">{index + 1}</td>
 												{/* Lead */}
 												<td className="border-l-[3px] border-l-blue-300 py-3.5 pl-3 pr-6">
 													<div className="flex items-center gap-3 min-w-0">

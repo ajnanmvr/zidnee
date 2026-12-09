@@ -15,6 +15,7 @@ import {
 	markDemoCompleted,
 	unmarkDemoCompleted,
 	postponeLeadFollowUp,
+	recoverLead,
 	requestAdmission,
 	requestLeadDemo,
 	requestRedemo,
@@ -144,6 +145,19 @@ export const useDeleteLeadMutation = () => {
 
 			await invalidateLeadQueries(queryClient, token, variables.leadId);
 		},
+	});
+};
+
+export const useRecoverLeadMutation = () => {
+	const { token } = useSession();
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: (leadId: string) => {
+			if (!token) throw new Error("Missing session token");
+			return recoverLead(token, leadId);
+		},
+		onSuccess: (_data, leadId) => invalidateLeadQueries(queryClient, token, leadId),
 	});
 };
 

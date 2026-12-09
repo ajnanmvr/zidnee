@@ -334,6 +334,7 @@ function DemoDetails({
 		);
 	const Icon = metric.icon;
 	const columns = [
+		"SL No.",
 		"Lead",
 		"Level",
 		"Course type",
@@ -426,13 +427,14 @@ function DemoDetails({
 								</tr>
 							</thead>
 							<tbody>
-								{visibleRows.map((demo) => {
+								{visibleRows.map((demo, index) => {
 									const name = demo.leadName || "Unnamed lead";
 									return (
 										<tr
 											key={`${demo.leadId}-${demo.attempt}`}
 											className="border-b border-gray-100 text-gray-700 transition-colors hover:bg-slate-50"
 										>
+											<td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-gray-600">{index + 1}</td>
 											<th
 												scope="row"
 												className="border-l-[3px] border-l-violet-300 py-3.5 pl-3 pr-6 text-left"
@@ -455,11 +457,6 @@ function DemoDetails({
 														) : (
 															<span className="block font-bold leading-tight text-gray-900">
 																{name}
-															</span>
-														)}
-														{demo.slNo !== null && (
-															<span className="text-[11px] font-normal text-gray-500">
-																#{demo.slNo}
 															</span>
 														)}
 													</div>

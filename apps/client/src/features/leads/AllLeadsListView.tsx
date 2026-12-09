@@ -34,9 +34,10 @@ function fmtDate(val?: string | Date | null) {
 
 type Props = {
 	leads: LeadResponse[];
+	rowOffset: number;
 };
 
-export function AllLeadsListView({ leads }: Props) {
+export function AllLeadsListView({ leads, rowOffset }: Props) {
 	if (leads.length === 0) {
 		return (
 			<div className="py-16 text-center">
@@ -47,78 +48,87 @@ export function AllLeadsListView({ leads }: Props) {
 	}
 
 	return (
-		<ul className="divide-y divide-gray-100">
-			{leads.map((lead) => {
-				const status = getStatus(lead);
-				const urgency = getLeadUrgency(lead);
-				const fuDate = fmtDate(lead.nextFollowUpAt ? String(lead.nextFollowUpAt) : null);
-				const urgencyCls = URGENCY_TEXT[urgency.tone] ?? "text-gray-400";
+		<>
+			<div className="flex items-center gap-3 border-b border-gray-100 bg-gray-50 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-500 sm:gap-4 sm:px-5">
+				<span className="w-10 shrink-0 whitespace-nowrap">SL No.</span>
+				<span>Lead</span>
+			</div>
+			<ul className="divide-y divide-gray-100">
+				{leads.map((lead, index) => {
+					const status = getStatus(lead);
+					const urgency = getLeadUrgency(lead);
+					const fuDate = fmtDate(lead.nextFollowUpAt ? String(lead.nextFollowUpAt) : null);
+					const urgencyCls = URGENCY_TEXT[urgency.tone] ?? "text-gray-400";
 
-				return (
-					<li key={lead.id}>
-						<Link
-							to={`/leads/${lead.id}`}
-							className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-slate-50"
-						>
-							{/* Avatar */}
-							<div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${status.bg}`}>
-								<span className={`text-sm font-bold ${status.text}`}>
-									{(lead.name ?? lead.phone ?? "?")[0]?.toUpperCase()}
+					return (
+						<li key={lead.id}>
+							<Link
+								to={`/leads/${lead.id}`}
+								className="flex items-center gap-3 px-3 py-3.5 transition-colors hover:bg-slate-50 sm:gap-4 sm:px-5"
+							>
+								<span className="w-10 shrink-0 text-sm font-semibold tabular-nums text-gray-600">
+									<span className="sr-only">SL No. </span>{rowOffset + index + 1}
 								</span>
-							</div>
-
-							{/* Name / phone */}
-							<div className="min-w-0 flex-1">
-								<div className="flex items-center gap-2">
-									<p className="truncate text-sm font-bold text-gray-900">
-										{lead.name ?? lead.phone}
-									</p>
-									{lead.isOrganic ? (
-										<span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
-											<HiStar className="h-2.5 w-2.5" /> Organic
-										</span>
-									) : null}
+								{/* Avatar */}
+								<div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${status.bg}`}>
+									<span className={`text-sm font-bold ${status.text}`}>
+										{(lead.name ?? lead.phone ?? "?")[0]?.toUpperCase()}
+									</span>
 								</div>
-								<p className="truncate text-xs text-gray-500">{lead.phone}</p>
-								{(lead.price || lead.admissionFee) ? (
-									<div className="mt-0.5 flex flex-wrap gap-1">
-										{lead.price ? (
-											<span className="inline-flex rounded-full bg-emerald-50 px-1.5 py-px text-[10px] font-semibold text-emerald-700">
-												₹{lead.price}
-											</span>
-										) : null}
-										{lead.admissionFee ? (
-											<span className="inline-flex rounded-full bg-violet-50 px-1.5 py-px text-[10px] font-semibold text-violet-700">
-												Adm: ₹{lead.admissionFee}
+
+								{/* Name / phone */}
+								<div className="min-w-0 flex-1">
+									<div className="flex items-center gap-2">
+										<p className="truncate text-sm font-bold text-gray-900">
+											{lead.name ?? lead.phone}
+										</p>
+										{lead.isOrganic ? (
+											<span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+												<HiStar className="h-2.5 w-2.5" /> Organic
 											</span>
 										) : null}
 									</div>
-								) : null}
-							</div>
+									<p className="truncate text-xs text-gray-500">{lead.phone}</p>
+									{(lead.price || lead.admissionFee) ? (
+										<div className="mt-0.5 flex flex-wrap gap-1">
+											{lead.price ? (
+												<span className="inline-flex rounded-full bg-emerald-50 px-1.5 py-px text-[10px] font-semibold text-emerald-700">
+													₹{lead.price}
+												</span>
+											) : null}
+											{lead.admissionFee ? (
+												<span className="inline-flex rounded-full bg-violet-50 px-1.5 py-px text-[10px] font-semibold text-violet-700">
+													Adm: ₹{lead.admissionFee}
+												</span>
+											) : null}
+										</div>
+									) : null}
+								</div>
 
-							{/* Status pill */}
-							<span className={`hidden shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold sm:inline-flex ${status.bg} ${status.text}`}>
-								<span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-								{status.label}
-							</span>
+								{/* Status pill */}
+								<span className={`hidden shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold sm:inline-flex ${status.bg} ${status.text}`}>
+									<span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+									{status.label}
+								</span>
 
-							{/* Follow-up */}
-							<div className="hidden w-28 shrink-0 text-right md:block">
-								{fuDate ? (
-									<>
-										<p className={`text-sm font-medium ${urgencyCls}`}>{fuDate}</p>
-										<p className="text-[11px] text-gray-400">{urgency.label}</p>
-									</>
-								) : (
-									<p className="text-xs text-gray-400">No follow-up</p>
-								)}
-							</div>
+								{/* Follow-up */}
+								<div className="hidden w-28 shrink-0 text-right md:block">
+									{fuDate ? (
+										<>
+											<p className={`text-sm font-medium ${urgencyCls}`}>{fuDate}</p>
+											<p className="text-[11px] text-gray-400">{urgency.label}</p>
+										</>
+									) : (
+										<p className="text-xs text-gray-400">No follow-up</p>
+									)}
+								</div>
 
-							<HiChevronRight className="h-4 w-4 shrink-0 text-gray-300" />
-						</Link>
-					</li>
-				);
-			})}
-		</ul>
+								<HiChevronRight className="h-4 w-4 shrink-0 text-gray-300" />
+							</Link>
+						</li>
+					);
+				})}
+			</ul>
+		</>
 	);
 }

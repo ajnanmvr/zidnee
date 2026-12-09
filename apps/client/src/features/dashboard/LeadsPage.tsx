@@ -31,7 +31,7 @@ import {
 	useUsersQuery,
 } from "@/features/users/users.queries";
 import { fetchSimilarLeads } from "@/features/leads/leads.service";
-import { getLatestLeadDemo } from "@/features/dashboard/lead-demo-utils";
+import { getLatestLeadDemo, hasCompletedLeadDemo } from "@/features/dashboard/lead-demo-utils";
 import { formatUserName } from "@/features/dashboard/lead-table";
 import { LeadTableView } from "@/features/leads/LeadTableView";
 import { AllLeadsListView } from "@/features/leads/AllLeadsListView";
@@ -612,6 +612,7 @@ export const LeadsPage = () => {
 	const currentUserId = meQuery.data?.id;
 	const scopeLeads = activeLeadsQuery.data?.leads ?? [];
 	const pagination = activeLeadsQuery.data?.pagination;
+	const rowOffset = pagination ? (pagination.page - 1) * pagination.pageSize : 0;
 
 	const requestDemoLead = useMemo(
 		() => scopeLeads.find((l) => l.id === requestDemoLeadId) ?? null,
@@ -752,6 +753,7 @@ export const LeadsPage = () => {
 	};
 
 	const leads = scopeLeads;
+	const leadToDelete = leads.find((lead) => lead.id === deleteLeadId);
 
 	const onPostponeLead = async (payload: PostponeLeadFollowUpForm) => {
 		if (!postponeLeadId) {
@@ -1320,10 +1322,11 @@ export const LeadsPage = () => {
 				) : (
 					<>
 						{activeStage === "all" ? (
-							<AllLeadsListView leads={scopeLeads} />
+							<AllLeadsListView leads={scopeLeads} rowOffset={rowOffset} />
 						) : (
 							<LeadTableView
 								leads={scopeLeads}
+								rowOffset={rowOffset}
 								activeStage={activeStage}
 								userNameById={userNameById}
 								getActions={getActions}
@@ -2364,9 +2367,9 @@ ${formLinkData.formLink}`;
 			>
 				<div className="grid gap-4">
 					<p className="text-sm text-gray-600">
-						Are you sure you want to delete this lead? This action cannot be
-						undone.
+						This will move the lead to Deleted Leads.
 					</p>
+					{leadToDelete && hasCompletedLeadDemo(leadToDelete) && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">This lead will be marked as dropped after demo.</p>}
 					<TextAreaField
 						label="Reason for dropping"
 						value={deleteNote}

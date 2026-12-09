@@ -51,12 +51,13 @@ function fmtDate(val?: string | Date | null) {
 
 type Props = {
 	leads: LeadResponse[];
+	rowOffset: number;
 	activeStage?: LeadStageId;
 	userNameById?: Map<string, string>;
 	getActions?: (lead: LeadResponse) => LeadTableAction[];
 };
 
-export function LeadTableView({ leads, activeStage, userNameById, getActions }: Props) {
+export function LeadTableView({ leads, rowOffset, activeStage, userNameById, getActions }: Props) {
 	const showHandler = activeStage === "demoRequest" || activeStage === "demoAssigned" || activeStage === "demoCompleted";
 
 	if (leads.length === 0) {
@@ -73,6 +74,7 @@ export function LeadTableView({ leads, activeStage, userNameById, getActions }: 
 			<table className="min-w-full border-collapse text-sm">
 				<thead>
 					<tr className="border-b border-gray-100 bg-gray-50/80">
+						<th scope="col" className="whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-500">SL No.</th>
 						<th className="py-2.5 pl-5 pr-4 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Lead</th>
 						<th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Stage</th>
 						{showHandler
@@ -83,7 +85,7 @@ export function LeadTableView({ leads, activeStage, userNameById, getActions }: 
 					</tr>
 				</thead>
 				<tbody>
-					{leads.map((lead) => {
+					{leads.map((lead, index) => {
 						const urgency = getLeadUrgency(lead);
 						const status = getStatus(lead);
 						const latestDemo = getLatestLeadDemo(lead);
@@ -109,6 +111,7 @@ export function LeadTableView({ leads, activeStage, userNameById, getActions }: 
 								key={lead.id}
 								className="group border-b border-gray-100 transition-colors duration-75 hover:bg-slate-50"
 							>
+								<td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-gray-600">{rowOffset + index + 1}</td>
 								{/* Lead — left urgency border */}
 								<td className={`border-l-[3px] ${borderCls} py-3.5 pl-3 pr-6`}>
 									<div className="flex items-start gap-3 min-w-0">

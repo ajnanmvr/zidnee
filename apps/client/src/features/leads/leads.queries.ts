@@ -23,6 +23,7 @@ export const leadsQueryKeys = {
 		sortOrder: "asc" | "desc" = "desc",
 		search?: string,
 		assignedTo?: string,
+		deletion?: NonNullable<Parameters<typeof fetchDueLeadFollowUps>[1]>["deletion"],
 	) =>
 		[
 			"leads",
@@ -37,6 +38,7 @@ export const leadsQueryKeys = {
 			sortOrder,
 			search,
 			assignedTo,
+			deletion,
 		] as const,
 	demoRequests: (token: string) => ["leads", "demo-requests", token] as const,
 	pendingDemoRequests: (token: string) => ["leads", "for-demo", token] as const,
@@ -83,6 +85,7 @@ export const useDueLeadFollowUpsQuery = (
 		sortOrder?: "asc" | "desc";
 		search?: string;
 		assignedTo?: string;
+		deletion?: NonNullable<Parameters<typeof fetchDueLeadFollowUps>[1]>["deletion"];
 		enabled?: boolean;
 	},
 ) => {
@@ -111,6 +114,7 @@ export const useDueLeadFollowUpsQuery = (
 			sortOrder,
 			search,
 			assignedTo,
+			options?.deletion,
 		),
 		queryFn: () =>
 			fetchDueLeadFollowUps(token, {
@@ -123,6 +127,7 @@ export const useDueLeadFollowUpsQuery = (
 				sortOrder,
 				search,
 				assignedTo,
+				deletion: options?.deletion,
 			}),
 		enabled: Boolean(token) && enabled,
 	});

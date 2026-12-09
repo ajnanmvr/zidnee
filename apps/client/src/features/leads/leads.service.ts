@@ -55,6 +55,7 @@ export const fetchDueLeadFollowUps = async (
 		sortOrder?: "asc" | "desc";
 		search?: string;
 		assignedTo?: string;
+		deletion?: { deletedBy?: string; deletedFrom?: string; deletedTo?: string };
 	},
 ) => {
 	const scope = options?.scope ?? "all";
@@ -75,6 +76,9 @@ export const fetchDueLeadFollowUps = async (
 	}
 	if (options?.assignedTo) {
 		query += `&assignedTo=${encodeURIComponent(options.assignedTo)}`;
+	}
+	for (const [key, value] of Object.entries(options?.deletion ?? {})) {
+		if (value) query += `&${key}=${encodeURIComponent(value)}`;
 	}
 
 	return requestWithSchema(
@@ -286,6 +290,9 @@ export const deleteLead = async (
 		token,
 	);
 };
+
+export const recoverLead = (token: string, leadId: string) =>
+	requestWithSchema(`/leads/${leadId}/recover`, MessageResponseSchema, "PATCH", undefined, token);
 
 export const generateFormLink = async (token: string, leadId: string) => {
 	return requestWithSchema(

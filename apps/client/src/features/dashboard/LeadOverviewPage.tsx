@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
 	Area,
 	AreaChart,
@@ -16,11 +17,13 @@ import {
 import { useLeadReportQuery } from "@/features/leads/leads.queries";
 import { useSalesUsersQuery } from "@/features/users/users.queries";
 import { useSession } from "@/lib/session";
-import { useHasPermission } from "@/lib/hooks/use-has-permission";
+import { useHasAnyPermission, useHasPermission } from "@/lib/hooks/use-has-permission";
 
 type TimeScope = "today" | "last3days" | "thisWeek" | "currentMonth" | "previousMonth" | "last3months" | "last6months" | "currentYear" | "custom" | "all";
 
 type PeriodRange = { start: Date; end: Date; label: string };
+type LeadMetric = "created" | "converted" | "inProgress" | "deleted" | "droppedAfterDemo" | "rate" | "previous" | "createdByMe" | "assignedByOthers";
+const REPORT_PATH = "/leads/overview";
 
 const getMonthName = (i: number) => new Date(2000, i, 1).toLocaleString("en-US", { month: "short" });
 const getMonthFull = (i: number) => new Date(2000, i, 1).toLocaleString("en-US", { month: "long" });
@@ -165,23 +168,34 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 export const LeadOverviewPage = () => {
 	const { token } = useSession();
 	const canReadAll = useHasPermission("LEAD_READ_ALL");
-	const canSeeSalesUsers = useHasPermission("SALES_READ") || useHasPermission("SALES_USERS_READ")
-		|| useHasPermission("LEADS_OVERVIEW_READ") || useHasPermission("LEAD_ASSIGN");
-	const [scope, setScope] = useState<"mine" | "all">("mine");
-	const [timeScope, setTimeScope] = useState<TimeScope>("currentMonth");
+	const canSeeSalesUsers = useHasAnyPermission(["SALES_READ", "SALES_USERS_READ", "LEADS_OVERVIEW_READ", "LEAD_ASSIGN"]);
+	const { metric } = useParams();
+	const [filters, setFilters] = useSearchParams();
+	const scope = canReadAll && filters.get("scope") === "all" ? "all" : "mine";
+	const timeScope = TIME_PRESETS.find((preset) => preset.id === filters.get("time"))?.id ?? "currentMonth";
 	const [trendGranularity, setTrendGranularity] = useState<"weekly" | "monthly">("monthly");
-	const [selectedSalesUserId, setSelectedSalesUserId] = useState<string>("");
+	const selectedSalesUserId = scope === "all" ? filters.get("assignedTo") ?? "" : "";
 	const now = useMemo(() => new Date(), []);
+	const setReportFilters = (changes: Record<string, string>) => {
+		const next = new URLSearchParams(filters);
+		for (const [key, value] of Object.entries(changes)) {
+			if (value) next.set(key, value);
+			else next.delete(key);
+		}
+		setFilters(next, { replace: true });
+	};
+	const search = filters.size ? `?${filters.toString()}` : "";
+	const detailsPath = (value: LeadMetric) => `${REPORT_PATH}/${value}${search}`;
 
 	const toDatetimeLocal = (d: Date) => {
 		const p = (n: number) => String(n).padStart(2, "0");
 		return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 	};
 
-	const [customFrom, setCustomFrom] = useState(() =>
-		toDatetimeLocal(new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0)),
-	);
-	const [customTo, setCustomTo] = useState(() => toDatetimeLocal(now));
+	const fromFilter = filters.get("from");
+	const toFilter = filters.get("to");
+	const customFrom = toDatetimeLocal(toDate(fromFilter) ?? new Date(now.getFullYear(), now.getMonth(), 1));
+	const customTo = toDatetimeLocal(toDate(toFilter) ?? now);
 	// Draft values bound to the inputs — only flow into customFrom/customTo (and
 	// thus the actual filter) once the user clicks Apply.
 	const [customFromDraft, setCustomFromDraft] = useState(customFrom);
@@ -230,30 +244,43 @@ export const LeadOverviewPage = () => {
 	const inRange = (d: Date | null, r: PeriodRange | null) =>
 		d ? (!r || (d >= r.start && d <= r.end)) : false;
 
-	const cur = useMemo(() => {
-		const c = { created: 0, converted: 0, deleted: 0, inProgress: 0 };
+	const currentLeads = useMemo(() => {
+		const groups = { created: [] as typeof leads, converted: [] as typeof leads, deleted: [] as typeof leads, inProgress: [] as typeof leads };
 		for (const l of leads) {
 			if (!inRange(toDate(l.createdAt), selectedRange)) continue;
-			c.created++;
-			if (l.status === "CONVERTED") c.converted++;
-			else if (l.status === "CLOSED") c.deleted++;
-			else c.inProgress++;
+			groups.created.push(l);
+			if (l.status === "CONVERTED") groups.converted.push(l);
+			else if (l.status === "CLOSED") groups.deleted.push(l);
+			else groups.inProgress.push(l);
 		}
-		return { ...c, rate: c.created > 0 ? (c.converted / c.created) * 100 : 0 };
+		return { ...groups, droppedAfterDemo: groups.deleted.filter((lead) => lead.droppedAfterDemo) };
 	}, [leads, selectedRange]);
 
+	const cur = {
+		created: currentLeads.created.length,
+		converted: currentLeads.converted.length,
+		deleted: currentLeads.deleted.length,
+		droppedAfterDemo: currentLeads.droppedAfterDemo.length,
+		inProgress: currentLeads.inProgress.length,
+		rate: currentLeads.created.length ? (currentLeads.converted.length / currentLeads.created.length) * 100 : 0,
+	};
+	const previousLeads = useMemo(
+		() => compRange ? leads.filter((lead) => inRange(toDate(lead.createdAt), compRange)) : [],
+		[leads, compRange],
+	);
 	const prev = useMemo(() => {
-		const c = { created: 0, converted: 0, deleted: 0, inProgress: 0 };
-		if (!compRange) return { ...c, rate: 0 };
-		for (const l of leads) {
-			if (!inRange(toDate(l.createdAt), compRange)) continue;
+		const c = { created: 0, converted: 0, deleted: 0, droppedAfterDemo: 0, inProgress: 0 };
+		for (const l of previousLeads) {
 			c.created++;
 			if (l.status === "CONVERTED") c.converted++;
-			else if (l.status === "CLOSED") c.deleted++;
+			else if (l.status === "CLOSED") {
+				c.deleted++;
+				if (l.droppedAfterDemo) c.droppedAfterDemo++;
+			}
 			else c.inProgress++;
 		}
 		return { ...c, rate: c.created > 0 ? (c.converted / c.created) * 100 : 0 };
-	}, [leads, compRange]);
+	}, [previousLeads]);
 
 	// Monthly trend: last 12 months
 	const monthlyTrend = useMemo(() => {
@@ -319,15 +346,84 @@ export const LeadOverviewPage = () => {
 	].filter((d) => d.value > 0);
 
 	const cards = [
-		{ label: "Total Leads", value: cur.created, d: delta(cur.created, prev.created), color: "from-indigo-500 to-indigo-600", icon: "📋" },
-		{ label: "Converted", value: cur.converted, d: delta(cur.converted, prev.converted), color: "from-emerald-500 to-emerald-600", icon: "✅" },
-		{ label: "In Progress", value: cur.inProgress, d: delta(cur.inProgress, prev.inProgress), color: "from-violet-500 to-violet-600", icon: "⏳" },
-		{ label: "Deleted", value: cur.deleted, d: delta(cur.deleted, prev.deleted), color: "from-slate-400 to-slate-500", icon: "🗑️" },
-		{ label: "Conversion Rate", value: pct(cur.rate), d: { label: `${(cur.rate - prev.rate).toFixed(1)} pts`, positive: cur.rate >= prev.rate, neutral: false }, color: "from-blue-500 to-blue-600", icon: "📈" },
-		{ label: "vs Prev Period", value: delta(cur.created, prev.created).label, d: { label: `${prev.created} prev`, positive: cur.created >= prev.created, neutral: prev.created === 0 }, color: "from-amber-400 to-amber-500", icon: "🔁" },
+		{ metric: "created" as const, label: "Total Leads", value: cur.created, d: delta(cur.created, prev.created), color: "from-indigo-500 to-indigo-600", icon: "📋" },
+		{ metric: "converted" as const, label: "Converted", value: cur.converted, d: delta(cur.converted, prev.converted), color: "from-emerald-500 to-emerald-600", icon: "✅" },
+		{ metric: "inProgress" as const, label: "In Progress", value: cur.inProgress, d: delta(cur.inProgress, prev.inProgress), color: "from-violet-500 to-violet-600", icon: "⏳" },
+		{ metric: "deleted" as const, label: "Total Drops", value: cur.deleted, d: delta(cur.deleted, prev.deleted), color: "from-slate-400 to-slate-500", icon: "🗑️" },
+		{ metric: "droppedAfterDemo" as const, label: "Dropped After Demo", value: cur.droppedAfterDemo, d: delta(cur.droppedAfterDemo, prev.droppedAfterDemo), color: "from-amber-400 to-amber-500", icon: "🗑️" },
+		{ metric: "rate" as const, label: "Conversion Rate", value: pct(cur.rate), d: { label: `${(cur.rate - prev.rate).toFixed(1)} pts`, positive: cur.rate >= prev.rate, neutral: false }, color: "from-blue-500 to-blue-600", icon: "📈" },
+		{ metric: "previous" as const, label: "vs Prev Period", value: delta(cur.created, prev.created).label, d: { label: `${prev.created} prev`, positive: cur.created >= prev.created, neutral: prev.created === 0 }, color: "from-amber-400 to-amber-500", icon: "🔁" },
 	];
 
 	const periodLabel = selectedRange?.label ?? "All time";
+	const personal = useMemo(() => {
+		const rows = leadsQuery.data?.personal;
+		return {
+			createdByMe: rows?.createdByMe.filter((lead) => inRange(toDate(lead.createdAt), selectedRange)) ?? [],
+			assignedByOthers: rows?.assignedByOthers.filter((lead) => inRange(toDate(lead.createdAt), selectedRange)) ?? [],
+		};
+	}, [leadsQuery.data?.personal, selectedRange]);
+	const personalCards = [
+		{ metric: "createdByMe" as const, label: "Leads Created by Me" },
+		{ metric: "assignedByOthers" as const, label: "Leads Assigned to Me by Others" },
+	];
+	const viewedCard = [...cards, ...personalCards].find((card) => card.metric === metric);
+	const viewMetric = viewedCard?.metric;
+	const viewedLeads = useMemo(() => {
+		if (!viewMetric) return [];
+		const rows = viewMetric === "createdByMe" || viewMetric === "assignedByOthers"
+			? personal[viewMetric]
+			: viewMetric === "previous" ? previousLeads : currentLeads[viewMetric === "rate" ? "created" : viewMetric];
+		return [...rows].sort((a, b) => (toDate(b.createdAt)?.getTime() ?? 0) - (toDate(a.createdAt)?.getTime() ?? 0));
+	}, [viewMetric, currentLeads, previousLeads, personal]);
+	const viewDescription = viewMetric === "previous"
+		? compRange
+			? `${prev.created} leads from ${compRange.start.toLocaleDateString()} to ${compRange.end.toLocaleDateString()} · ${cur.created} leads in ${periodLabel}`
+			: "All time has no previous period."
+		: viewMetric === "rate"
+			? `${cur.converted} of ${cur.created} leads converted (${pct(cur.rate)}) · ${periodLabel}`
+			: `${viewedLeads.length} ${viewedLeads.length === 1 ? "lead" : "leads"} · ${periodLabel}`;
+
+	if (viewedCard) {
+		return (
+			<section className="space-y-4 pb-8">
+				<Link to={`${REPORT_PATH}${search}`} className="inline-flex text-sm font-semibold text-indigo-700 hover:underline">Back to Lead Report</Link>
+				<div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+					<h1 className="text-xl font-bold text-gray-900">{viewedCard.label}</h1>
+					<p className="mt-1 text-sm text-gray-600">{viewDescription}</p>
+					<div className="mt-4">
+						{leadsQuery.isLoading ? (
+							<p className="py-6 text-center text-sm text-gray-500">Loading leads…</p>
+						) : leadsQuery.isError ? (
+							<p role="alert" className="py-6 text-center text-sm text-red-600">Couldn’t load leads.</p>
+						) : viewedLeads.length === 0 ? (
+							<p className="py-6 text-center text-sm text-gray-500">No leads to show.</p>
+						) : (
+							<div className="overflow-x-auto">
+								<table className="w-full text-left text-sm">
+									<thead className="border-b border-gray-200 bg-gray-50 text-xs text-gray-600">
+										<tr><th scope="col" className="whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-500">SL No.</th><th scope="col" className="px-3 py-2">Lead</th><th scope="col" className="px-3 py-2">Status</th><th scope="col" className="px-3 py-2">Created</th></tr>
+									</thead>
+									<tbody className="divide-y divide-gray-100">
+										{viewedLeads.map((lead, index) => (
+											<tr key={lead.id}>
+												<td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-gray-600">{index + 1}</td>
+												<td className="px-3 py-2"><Link className="font-semibold text-indigo-700 hover:underline" to={`/leads/${lead.id}`}>{lead.name || "Unnamed lead"}</Link></td>
+												<td className="px-3 py-2 text-gray-700">
+													{lead.droppedAfterDemo ? <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Dropped after demo</span> : (STAGE_LABELS[lead.status] ?? lead.status)}
+												</td>
+												<td className="px-3 py-2 text-gray-600">{toDate(lead.createdAt)?.toLocaleDateString() ?? "—"}</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						)}
+					</div>
+				</div>
+			</section>
+		);
+	}
 
 	const selectCls = "rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-sm font-medium text-white placeholder-white/60 outline-none backdrop-blur focus:border-white/40 focus:bg-white/15 [&>option]:bg-white [&>option]:text-gray-900";
 
@@ -351,14 +447,14 @@ export const LeadOverviewPage = () => {
 					{/* Scope + sales person filter */}
 					{canReadAll ? (
 						<div className="flex flex-wrap items-center gap-2">
-							<select value={scope} onChange={(e) => { setScope(e.target.value as "mine" | "all"); setSelectedSalesUserId(""); }} className={selectCls}>
+							<select value={scope} onChange={(e) => setReportFilters({ scope: e.target.value, assignedTo: "" })} className={selectCls}>
 								<option value="mine">My leads</option>
 								<option value="all">All users</option>
 							</select>
 							{scope === "all" && salesUsers.length > 0 ? (
 								<select
 									value={selectedSalesUserId}
-									onChange={(e) => setSelectedSalesUserId(e.target.value)}
+									onChange={(e) => setReportFilters({ assignedTo: e.target.value })}
 									className={selectCls}
 								>
 									<option value="">All sales staff</option>
@@ -379,7 +475,7 @@ export const LeadOverviewPage = () => {
 							<button
 								key={preset.id}
 								type="button"
-								onClick={() => setTimeScope(preset.id)}
+								onClick={() => setReportFilters({ time: preset.id })}
 								title={preset.hint}
 								className={`rounded-xl border px-3.5 py-2 text-left text-xs font-semibold transition ${
 									timeScope === preset.id
@@ -413,10 +509,7 @@ export const LeadOverviewPage = () => {
 							</div>
 							<button
 								type="button"
-								onClick={() => {
-									setCustomFrom(customFromDraft);
-									setCustomTo(customToDraft);
-								}}
+							onClick={() => setReportFilters({ from: customFromDraft, to: customToDraft })}
 								disabled={!customRangeDirty}
 								className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-indigo-300"
 							>
@@ -428,30 +521,51 @@ export const LeadOverviewPage = () => {
 
 				{/* Mini stat row */}
 				<div className="relative mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-					{[
-						{ l: "Total", v: cur.created },
-						{ l: "Converted", v: cur.converted },
-						{ l: "In Progress", v: cur.inProgress },
-						{ l: "Deleted", v: cur.deleted },
-					].map(({ l, v }) => (
+					{([
+						{ l: "Total", v: cur.created, metric: "created" },
+						{ l: "Converted", v: cur.converted, metric: "converted" },
+						{ l: "In Progress", v: cur.inProgress, metric: "inProgress" },
+						{ l: "Total drops", v: cur.deleted, metric: "deleted" },
+					] as const).map(({ l, v, metric }) => (
 						<div key={l} className="rounded-xl border border-white/10 bg-white/8 px-3 py-2.5 backdrop-blur">
 							<p className="text-[11px] font-medium uppercase tracking-wide text-indigo-300">{l}</p>
-							<p className="mt-1 text-xl font-bold text-white">{v}</p>
+							<div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+								<p className="text-xl font-bold text-white">{v}</p>
+								<Link aria-label={`View ${l.toLowerCase()} leads`} to={detailsPath(metric)} className="rounded-md border border-white/20 px-2 py-1 text-xs font-semibold hover:bg-white/15">View</Link>
+							</div>
 						</div>
 					))}
 				</div>
 			</div>
 
+			<section aria-labelledby="personal-lead-counts">
+				<h2 id="personal-lead-counts" className="mb-1 text-sm font-bold text-gray-800">My Lead Counts</h2>
+				<p className="mb-3 text-xs text-gray-500">Your leads by creation date · {periodLabel}</p>
+				<div className="grid gap-4 sm:grid-cols-2">
+					{personalCards.map((card) => (
+						<div key={card.metric} className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+							<div>
+									<p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{card.label}</p>
+									<p className="mt-2 text-2xl font-extrabold text-gray-900">{leadsQuery.data?.personal ? personal[card.metric].length : "—"}</p>
+							</div>
+							<Link aria-label={`View ${card.label.toLowerCase()}`} to={detailsPath(card.metric)} className="rounded-lg border border-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">View</Link>
+						</div>
+					))}
+				</div>
+			</section>
+
 			{/* KPI cards */}
-			<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+			<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
 				{cards.map((c) => (
 					<div key={c.label} className="relative overflow-hidden rounded-2xl bg-white border border-gray-100 p-4 shadow-sm">
 						<div className={`absolute right-0 top-0 h-16 w-16 rounded-bl-3xl bg-linear-to-br ${c.color} opacity-10`} />
 						<p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{c.label}</p>
 						<p className="mt-2 text-2xl font-extrabold text-gray-900">{c.value}</p>
+						{c.metric === "droppedAfterDemo" && <p className="mt-1 text-xs font-medium text-amber-800">Included in total drops</p>}
 						<p className={`mt-1 text-[11px] font-semibold ${c.d.neutral ? "text-gray-400" : c.d.positive ? "text-emerald-600" : "text-red-500"}`}>
 							{c.d.neutral ? c.d.label : c.d.positive ? `▲ ${c.d.label}` : `▼ ${c.d.label}`}
 						</p>
+						<Link aria-label={`View ${c.label} details`} to={detailsPath(c.metric)} className="mt-3 inline-flex rounded-lg border border-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">View</Link>
 					</div>
 				))}
 			</div>
@@ -589,7 +703,10 @@ export const LeadOverviewPage = () => {
 							<p className="text-xs font-semibold text-emerald-700">Conversion Rate</p>
 							<p className="text-xs text-emerald-600">{periodLabel}</p>
 						</div>
-						<p className="text-2xl font-extrabold text-emerald-700">{pct(cur.rate)}</p>
+						<div className="flex flex-wrap items-center gap-2">
+							<p className="text-2xl font-extrabold text-emerald-700">{pct(cur.rate)}</p>
+							<Link aria-label="View conversion rate details" to={detailsPath("rate")} className="rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-white">View</Link>
+						</div>
 					</div>
 				</div>
 			</div>
