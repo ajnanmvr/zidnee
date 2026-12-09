@@ -163,6 +163,8 @@ export const KpiCard = ({
 	tone,
 	icon,
 	trend,
+	compact = false,
+	action,
 }: {
 	label: string;
 	value: ReactNode;
@@ -170,11 +172,15 @@ export const KpiCard = ({
 	tone: keyof typeof KPI_TONES;
 	icon: ReactNode;
 	trend?: Trend;
+	compact?: boolean;
+	action?: ReactNode;
 }) => (
-	<div className="rounded-3xl border border-gray-200 bg-white p-4 shadow-sm print:break-inside-avoid">
+	<div
+		className={`border border-gray-200 bg-white shadow-sm print:break-inside-avoid ${compact ? "rounded-xl px-2.5 py-1.5" : "rounded-3xl p-4"}`}
+	>
 		<div className="flex items-center justify-between">
 			<span
-				className={`flex h-9 w-9 items-center justify-center rounded-xl ${KPI_TONES[tone]}`}
+				className={`flex shrink-0 items-center justify-center ${compact ? "h-6 w-6 rounded-md" : "h-9 w-9 rounded-xl"} ${KPI_TONES[tone]}`}
 			>
 				{icon}
 			</span>
@@ -192,8 +198,11 @@ export const KpiCard = ({
 					{trend.label}
 				</span>
 			) : null}
+			{action}
 		</div>
-		<p className="mt-3 text-3xl font-bold tracking-tight text-gray-900">
+		<p
+			className={`font-bold tracking-tight text-gray-900 ${compact ? "text-xl leading-tight tabular-nums" : "mt-3 text-3xl"}`}
+		>
 			{value}
 		</p>
 		<p className="text-xs font-semibold uppercase tracking-wide text-gray-400">

@@ -9,6 +9,18 @@ import { type ReminderDocument, ReminderModel } from "./reminder.model.js";
 import { UserModel } from "../users/user.model.js";
 import { StudentModel } from "../students/student.model.js";
 
+// Older automatic student reminders were stored with only their generated notes.
+const manualRemindersFilter = {
+	$nor: [
+		{ source: "student-break" },
+		{
+			source: { $exists: false },
+			linkedPersonType: "student",
+			note: /^(?:Call student on class start date for |Break ends for )/,
+		},
+	],
+};
+
 const toReminder = (doc: ReminderDocument): Reminder => {
 	const assignedTo = doc.assignedTo?.toString() ?? doc.createdBy.toString();
 
@@ -34,6 +46,7 @@ export const ReminderService = {
 		linkedPersonType: "mentor" | "student",
 		createdBy: string,
 		payload: CreateReminderPayload,
+		source: NonNullable<ReminderDocument["source"]> = "manual",
 	): Promise<Reminder> => {
 		const reminder = await ReminderModel.create({
 			linkedPersonId,
@@ -42,6 +55,7 @@ export const ReminderService = {
 			assignedTo: createdBy,
 			date: payload.date,
 			note: payload.note,
+			source,
 		});
 
 		return toReminder(reminder.toObject() as ReminderDocument);
@@ -52,6 +66,7 @@ export const ReminderService = {
 		linkedPersonType: "mentor" | "student",
 	): Promise<Reminder[]> => {
 		const reminders = await ReminderModel.find({
+			...manualRemindersFilter,
 			linkedPersonId,
 			linkedPersonType,
 		})
@@ -68,7 +83,7 @@ export const ReminderService = {
 		scope?: "mine" | "all";
 		userId?: string;
 	}): Promise<Reminder[]> => {
-		const query: Record<string, unknown> = {};
+		const query: Record<string, unknown> = { ...manualRemindersFilter };
 
 		if (filters?.isDone !== undefined) {
 			query.isDone = filters.isDone;

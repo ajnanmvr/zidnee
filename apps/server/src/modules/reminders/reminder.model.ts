@@ -8,6 +8,7 @@ export type ReminderDocument = Omit<
 	_id: Types.ObjectId;
 	linkedPersonId: Types.ObjectId;
 	linkedPersonType: string;
+	source?: "manual" | "student-break";
 	createdBy: Types.ObjectId;
 	assignedTo: Types.ObjectId;
 	date: Date;
@@ -38,6 +39,10 @@ const reminderSchema = new Schema<ReminderDocument>(
 			required: true,
 			trim: true,
 			maxlength: 500,
+		},
+		source: {
+			type: String,
+			enum: ["manual", "student-break"],
 		},
 		isDone: {
 			type: Boolean,
