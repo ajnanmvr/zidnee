@@ -25,6 +25,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "@/api/request";
 import { ActivityFeed } from "@/components/ActivityFeed";
 import { Modal } from "@/components/dashboard-ui";
+import { hasCompletedLeadDemo } from "@/features/dashboard/lead-demo-utils";
 import { useLeadDetailQuery } from "@/features/leads/leads.queries";
 import {
 	useDeleteLeadMutation,
@@ -756,6 +757,8 @@ export const LeadDetailPageNew = () => {
 	}
 
 	const statusColor = getStatusColor(lead.status);
+	const completedDemo = hasCompletedLeadDemo(lead);
+	const droppedAfterDemo = lead.status === "CLOSED" && completedDemo;
 	const followUpOverdue = lead.nextFollowUpAt ? isPast(new Date(lead.nextFollowUpAt)) : false;
 	const leadInitial = (lead.name?.trim().charAt(0) || lead.phone?.charAt(0) || "L").toUpperCase();
 
@@ -841,8 +844,8 @@ export const LeadDetailPageNew = () => {
 							<div className="pt-1">
 								<div className="flex flex-wrap items-center gap-2">
 									<h1 className="text-xl font-bold text-gray-900 sm:text-2xl">{lead.name || "Lead Profile"}</h1>
-									<span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${statusColor.badge}`}>
-										{lead.status?.replace(/_/g, " ") ?? "FOLLOW UP"}
+									<span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${droppedAfterDemo ? "bg-amber-100 text-amber-800" : statusColor.badge}`}>
+										{droppedAfterDemo ? "Dropped after demo" : (lead.status?.replace(/_/g, " ") ?? "FOLLOW UP")}
 									</span>
 								</div>
 								<p className="mt-1 text-sm text-gray-500">
@@ -1654,9 +1657,9 @@ export const LeadDetailPageNew = () => {
 			>
 				<div className="space-y-4">
 					<p className="text-sm text-gray-700">
-						Are you sure you want to delete this lead? This action cannot be
-						undone. Select a reason for dropping this lead.
+						Select a reason to move this lead to Deleted Leads.
 					</p>
+					{completedDemo && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">This lead will be marked as dropped after demo.</p>}
 					<div className="grid gap-2">
 						{DELETE_LEAD_REASON_CATEGORIES.map((r) => (
 							<label

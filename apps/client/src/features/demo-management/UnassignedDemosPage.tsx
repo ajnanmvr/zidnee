@@ -261,6 +261,7 @@ export const UnassignedDemosPage = () => {
 						<table className="min-w-full border-collapse text-sm">
 							<thead>
 								<tr className="border-b border-gray-100 bg-gray-50/80">
+									<th scope="col" className="whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-500">SL No.</th>
 									<th className="py-2.5 pl-5 pr-4 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Lead</th>
 									<th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Level</th>
 									<th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Sales</th>
@@ -272,7 +273,7 @@ export const UnassignedDemosPage = () => {
 								</tr>
 							</thead>
 							<tbody>
-								{rows.map((demo) => {
+								{rows.map((demo, index) => {
 									const latestDemo = demo.demos[demo.demos.length - 1];
 									const attempt = Math.max(1, demo.demos.length || 1);
 									const assignedTo = demo.demoRequestAssignedTo
@@ -283,6 +284,7 @@ export const UnassignedDemosPage = () => {
 										: "—";
 									return (
 										<tr key={demo.id} className="border-b border-gray-100 transition-colors hover:bg-slate-50">
+											<td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-gray-600">{index + 1}</td>
 											<td className="border-l-[3px] border-l-amber-400 py-3.5 pl-3 pr-6">
 												<div className="flex items-center gap-3 min-w-0">
 													<div className="h-8 w-8 shrink-0 rounded-full bg-amber-100 flex items-center justify-center text-xs font-bold text-amber-700">

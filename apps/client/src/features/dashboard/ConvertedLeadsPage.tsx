@@ -119,6 +119,7 @@ export const ConvertedLeadsPage = () => {
 	}, [allRows, userNameById]);
 
 	const pagination = studentsQuery.data?.pagination;
+	const rowOffset = pagination ? (pagination.page - 1) * pagination.limit : 0;
 	const totalPages = pagination?.totalPages ?? 1;
 	const totalCount = pagination?.total ?? rows.length;
 
@@ -249,6 +250,7 @@ export const ConvertedLeadsPage = () => {
 							<table className="min-w-full border-collapse text-sm">
 								<thead>
 									<tr className="border-b border-gray-100 bg-gray-50/80">
+										<th scope="col" className="whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-500">SL No.</th>
 										<th className="py-2.5 pl-5 pr-4 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Student</th>
 										<th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">ZID</th>
 										<th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">Status</th>
@@ -260,10 +262,11 @@ export const ConvertedLeadsPage = () => {
 									</tr>
 								</thead>
 								<tbody>
-									{rows.map((s) => {
+									{rows.map((s, index) => {
 										const convertedByName = s.admittedBy ? (userNameById.get(s.admittedBy) ?? "—") : "—";
 										return (
 											<tr key={s.id} className="border-b border-gray-100 transition-colors hover:bg-slate-50">
+												<td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-gray-600">{rowOffset + index + 1}</td>
 												{/* Student */}
 												<td className="py-3.5 pl-5 pr-4">
 													<div className="flex items-center gap-3 min-w-0">

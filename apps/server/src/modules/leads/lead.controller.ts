@@ -4,6 +4,7 @@ import {
 	ConfirmAdmissionPayloadSchema,
 	CreateLeadPayloadSchema,
 	DeleteLeadPayloadSchema,
+	ObjectIdStringSchema,
 	type Lead,
 	type LeadStatus,
 	PostponeLeadFollowUpPayloadSchema,
@@ -251,7 +252,7 @@ export const listLeadsController = async (
 			? req.query.assignedTo
 			: undefined;
 
-	const { leads, total, page, pageSize } = await LeadService.listLeads({
+	const { leads, total, page, pageSize, deletionActors } = await LeadService.listLeads({
 		createdBy: req.user.userId,
 		scope,
 		timeFilter,
@@ -262,11 +263,15 @@ export const listLeadsController = async (
 		sortOrder,
 		search,
 		assignedToFilter,
+		deletedBy: typeof req.query.deletedBy === "string" ? req.query.deletedBy : undefined,
+		deletedFrom: typeof req.query.deletedFrom === "string" ? req.query.deletedFrom : undefined,
+		deletedTo: typeof req.query.deletedTo === "string" ? req.query.deletedTo : undefined,
 	});
 
 	res.json({
 		ok: true,
 		leads: leads.map(toLeadResponse),
+		deletionActors,
 		pagination: {
 			total,
 			page,
@@ -299,13 +304,13 @@ export const listLeadReportController = async (
 			? req.query.assignedTo
 			: undefined;
 
-	const leads = await LeadService.listReportLeads({
+	const report = await LeadService.listReportLeads({
 		userId: req.user.userId,
 		scope,
 		assignedToFilter,
 	});
 
-	res.json({ ok: true, leads });
+	res.json({ ok: true, ...report });
 };
 
 export const listDemoReportController = async (
@@ -844,6 +849,24 @@ export const deleteLeadController = async (
 		ok: true,
 		message: "Lead deleted successfully",
 	});
+};
+
+export const recoverLeadController = async (req: Request, res: Response): Promise<void> => {
+	if (!req.user) throw new AuthenticationError("User not authenticated");
+
+	const leadId = ObjectIdStringSchema.safeParse(req.params.leadId);
+	if (!leadId.success) throw new ValidationError({ leadId: ["Invalid lead ID"] });
+
+	const permissions = await getEffectivePermissions(req.user.roleIds);
+	const canReadAll = permissions.some((permission) => permission.key === "LEAD_READ_ALL");
+	if (!canReadAll && !permissions.some((permission) => permission.key === "LEAD_READ_MY")) {
+		throw new AuthorizationError("Insufficient permissions to recover leads");
+	}
+
+	const recovered = await LeadService.recover(leadId.data, req.user.userId, canReadAll);
+	if (!recovered) throw new NotFoundError("Deleted lead");
+
+	res.json({ ok: true, message: "Lead recovered successfully" });
 };
 
 export const validateFormLinkController = async (
