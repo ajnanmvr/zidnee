@@ -1564,6 +1564,7 @@ export const StudentService = {
 						"student",
 						actorId,
 						{ date: breakEndDate, note: reminderNote },
+						"student-break",
 					);
 					await StudentModel.findByIdAndUpdate(updatedStudent._id, {
 						$set: { breakReminderId: createdReminder.id },
@@ -1575,6 +1576,7 @@ export const StudentService = {
 					"student",
 					actorId,
 					{ date: breakEndDate, note: reminderNote },
+					"student-break",
 				);
 				await StudentModel.findByIdAndUpdate(updatedStudent._id, {
 					$set: { breakReminderId: createdReminder.id },

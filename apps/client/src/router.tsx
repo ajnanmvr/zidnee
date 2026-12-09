@@ -509,7 +509,7 @@ export const router = createBrowserRouter([
 						], <ScheduledDemosPage />),
 					},
 					{
-						path: "demo-management/report",
+						path: "demo-management/report/:section?/:metric?",
 						element: withPermissions([
 							"DEMO_REPORT_READ_MY",
 							"DEMO_REPORT_READ_ALL",

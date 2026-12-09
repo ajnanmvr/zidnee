@@ -216,8 +216,8 @@ export const PERMISSION_CATALOG = {
 		action: "report:read:own",
 	},
 	DEMO_REPORT_READ_ALL: {
-		name: "View All Demo Report",
-		description: "View demo report for all demos",
+		name: "View All Demo Reports",
+		description: "View the demo report for every counsellor, individually or together",
 		resource: "demo-management",
 		action: "report:read:all",
 	},

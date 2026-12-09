@@ -141,7 +141,7 @@ const SUB_ORDER: Record<string, string[]> = {
 		"Lead Access", "Lead Actions", "Lead Assignment",
 		"Lead Views & Reports", "Form Management", "Demo Actions", "Admission",
 	],
-	"Demo Management": ["Unassigned Demos", "Scheduled Demos", "Completed Demos"],
+	"Demo Management": ["Unassigned Demos", "Scheduled Demos", "Completed Demos", "Demo Report"],
 	"Students": [
 		"Student Access", "Student Records", "Processes", "Process History",
 		"Assessments", "Media & Downloads", "Starting Date Monitor",
