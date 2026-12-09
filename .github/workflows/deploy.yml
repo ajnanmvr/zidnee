@@ -1,49 +1,52 @@
+
 name: Deploy Backend
 
 on:
   push:
     branches:
       - master
+  workflow_dispatch:
 
 concurrency:
   group: production
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deploy to EC2
+      - name: Deploy to AIC Cloud
         uses: appleboy/ssh-action@v1.0.3
-
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
+          host: ${{ secrets.AIC_HOST }}
+          username: ${{ secrets.AIC_USER }}
+          key: ${{ secrets.AIC_SSH_KEY }}
+          port: ${{ secrets.AIC_PORT }}
+          fingerprint: ${{ secrets.AIC_FINGERPRINT }}
+          command_timeout: 20m
 
           script: |
             set -e
 
+            export NVM_DIR="$HOME/.nvm"
+            . "$NVM_DIR/nvm.sh"
+            nvm use 24.15.0
+
             cd ~/zidnee
 
-            echo "Pulling latest code..."
             git fetch origin
             git reset --hard origin/master
 
-            echo "Installing dependencies..."
             pnpm install --frozen-lockfile
 
-            echo "Building schema..."
             pnpm --filter @repo/schema build
-
-            echo "Building API..."
             pnpm --filter @repo/api build
 
-            echo "Restarting API..."
             pm2 restart zidnee-api
-
-            echo "Saving PM2 state..."
             pm2 save
 
-            echo "Deployment complete!"
+            curl --fail --retry 5 --retry-connrefused \
+              --retry-delay 2 http://127.0.0.1:3001/health
+
+            echo "Deployment completed successfully"
