@@ -16,37 +16,60 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.AIC_SSH_KEY }}
+          HOST_KEY: ${{ secrets.AIC_HOST_KEY }}
+          HOST: ${{ secrets.AIC_HOST }}
+          PORT: ${{ secrets.AIC_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/aic_key
+          chmod 600 ~/.ssh/aic_key
+
+          printf '[%s]:%s %s\n' \
+            "$HOST" "$PORT" "$HOST_KEY" > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/known_hosts
+
       - name: Deploy to AIC Cloud
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.AIC_HOST }}
-          username: ${{ secrets.AIC_USER }}
-          key: ${{ secrets.AIC_SSH_KEY }}
-          port: ${{ secrets.AIC_PORT }}
-          fingerprint: ${{ secrets.AIC_FINGERPRINT }}
-          command_timeout: 20m
+        env:
+          HOST: ${{ secrets.AIC_HOST }}
+          PORT: ${{ secrets.AIC_PORT }}
+          USERNAME: ${{ secrets.AIC_USER }}
+        run: |
+          ssh -i ~/.ssh/aic_key \
+            -p "$PORT" \
+            -o StrictHostKeyChecking=yes \
+            -o HostKeyAlgorithms=ssh-ed25519 \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=30 \
+            "$USERNAME@$HOST" 'bash -se' <<'EOF'
 
-          script: |
-            set -e
+          set -e
 
-            export NVM_DIR="$HOME/.nvm"
-            . "$NVM_DIR/nvm.sh"
-            nvm use 24.15.0
+          export NVM_DIR="$HOME/.nvm"
+          . "$NVM_DIR/nvm.sh"
+          nvm use 24.15.0
 
-            cd ~/zidnee
+          cd ~/zidnee
 
-            git fetch origin
-            git reset --hard origin/master
+          git fetch origin
+          git reset --hard origin/master
 
-            pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile
 
-            pnpm --filter @repo/schema build
-            pnpm --filter @repo/api build
+          pnpm --filter @repo/schema build
+          pnpm --filter @repo/api build
 
-            pm2 restart zidnee-api
-            pm2 save
+          pm2 restart zidnee-api
+          pm2 save
 
-            curl --fail --retry 5 --retry-connrefused \
-              --retry-delay 2 http://127.0.0.1:3001/health
+          curl --fail --retry 5 --retry-connrefused \
+            --retry-delay 2 http://127.0.0.1:3001/health
 
-            echo "Deployment completed successfully"
+          echo "Deployment completed successfully"
+          EOF
